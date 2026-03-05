@@ -1,9 +1,9 @@
 import { Client, GatewayIntentBits, REST, Routes, Interaction } from 'discord.js';
 import * as dotenv from 'dotenv';
 import * as monitorCmd from './commands/monitor';
-import * as forceCheckCmd from './commands/force-check';
 import * as clearJobsCmd from './commands/clear-jobs';
 import * as monitorsCmd from './commands/monitors';
+import * as configCmd from './commands/config';
 import { handleMonitorsUI } from './interactions/monitorsUI';
 
 dotenv.config();
@@ -17,9 +17,9 @@ if (!DISCORD_TOKEN) {
 
 const commands = [
     monitorCmd,
-    forceCheckCmd,
     clearJobsCmd,
-    monitorsCmd
+    monitorsCmd,
+    configCmd
 ];
 
 const slashCommands = commands.map(c => c.data.toJSON());

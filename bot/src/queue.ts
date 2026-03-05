@@ -19,8 +19,9 @@ export async function syncRepeatableJobs() {
     const monitors = await connection.hgetall('hawkeye:monitors');
     for (const dataStr of Object.values(monitors)) {
         const data = JSON.parse(dataStr);
+        const intervalMs = (data.interval && data.interval >= 10) ? data.interval * 60 * 1000 : 10 * 60 * 1000;
         await monitorQueue.add('check-website-repeticao', data, {
-            repeat: { every: 10 * 60 * 1000 }
+            repeat: { every: intervalMs }
         });
     }
 }

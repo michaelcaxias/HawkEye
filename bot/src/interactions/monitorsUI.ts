@@ -15,14 +15,14 @@ export async function handleMonitorsUI(interaction: Interaction) {
 
         const data = JSON.parse(dataStr);
 
-        const btnForce = new ButtonBuilder()
-            .setCustomId(`force_${monitorId}`)
-            .setLabel('Print Forçado')
+        const btnEditInterval = new ButtonBuilder()
+            .setCustomId(`interval_${monitorId}`)
+            .setLabel('Alterar Tempo')
             .setStyle(ButtonStyle.Primary);
 
         const btnEdit = new ButtonBuilder()
             .setCustomId(`edit_${monitorId}`)
-            .setLabel('Alterar Link')
+            .setLabel('Alterar Link/Seletor')
             .setStyle(ButtonStyle.Secondary);
 
         const btnDelete = new ButtonBuilder()
@@ -30,10 +30,10 @@ export async function handleMonitorsUI(interaction: Interaction) {
             .setLabel('Deletar Monitor')
             .setStyle(ButtonStyle.Danger);
 
-        const row = new ActionRowBuilder<ButtonBuilder>().addComponents(btnForce, btnEdit, btnDelete);
+        const row = new ActionRowBuilder<ButtonBuilder>().addComponents(btnEditInterval, btnEdit, btnDelete);
 
         await interaction.update({
-            content: `**Monitor Selecionado:**\n**URL:** ${data.url}\n**Seletor:** \`${data.selector}\`\n\nO que deseja fazer?`,
+            content: `**Monitor Selecionado:**\n**URL:** ${data.url}\n**Seletor:** \`${data.selector}\`\n**Intervalo:** ${data.interval || 10} min\n\nO que deseja fazer?`,
             components: [row]
         });
         return;
@@ -43,18 +43,58 @@ export async function handleMonitorsUI(interaction: Interaction) {
         const [action, ...idParts] = interaction.customId.split('_');
         const id = idParts.join('_');
 
-        if (action === 'force') {
-            const dataStr = await connection.hget('hawkeye:monitors', id);
-            if (!dataStr) return interaction.reply({ content: 'Monitor não encontrado!', ephemeral: true });
+        if (action === 'config') {
+            if (id === 'clear') {
+                await monitorQueue.pause();
+                await monitorQueue.drain();
+                const repeatableJobs = await monitorQueue.getRepeatableJobs();
+                for (const job of repeatableJobs) {
+                    await monitorQueue.removeRepeatableByKey(job.key);
+                }
+                await connection.del('hawkeye:monitors');
+                await monitorQueue.resume();
+                await interaction.reply({ content: '🧹 **Todos os monitores foram apagados!**', ephemeral: true });
+            }
 
-            const data = JSON.parse(dataStr);
-            console.log(`[Bot] Forcing check via button: ${data.url}`);
-            await monitorQueue.add('force-check-website', { ...data, force: true });
-            await interaction.reply({ content: '🚀 Verificação forçada encaminhada para a fila!', ephemeral: true });
-        } else if (action === 'delete') {
+            if (id === 'webhook') {
+                const modal = new ModalBuilder()
+                    .setCustomId('modal_config_webhook')
+                    .setTitle('Configurar Webhook Global');
+
+                const webhookInput = new TextInputBuilder()
+                    .setCustomId('webhookInput')
+                    .setLabel('URL do Webhook do Discord')
+                    .setStyle(TextInputStyle.Short)
+                    .setRequired(true);
+
+                modal.addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(webhookInput));
+                await interaction.showModal(modal);
+            }
+            return;
+        }
+
+        if (action === 'delete') {
             await connection.hdel('hawkeye:monitors', id);
             await syncRepeatableJobs();
             await interaction.reply({ content: '🗑️ Monitor deletado com sucesso!', ephemeral: true });
+        } else if (action === 'interval') {
+            const dataStr = await connection.hget('hawkeye:monitors', id);
+            if (!dataStr) return interaction.reply({ content: 'Monitor não encontrado!', ephemeral: true });
+            const data = JSON.parse(dataStr);
+
+            const modal = new ModalBuilder()
+                .setCustomId(`modal_interval_${id}`)
+                .setTitle('Alterar Tempo do Monitor');
+
+            const intervalInput = new TextInputBuilder()
+                .setCustomId('intervalInput')
+                .setLabel('Minutos (Mínimo: 10)')
+                .setStyle(TextInputStyle.Short)
+                .setValue((data.interval || 10).toString())
+                .setRequired(true);
+
+            modal.addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(intervalInput));
+            await interaction.showModal(modal);
         } else if (action === 'edit') {
             const dataStr = await connection.hget('hawkeye:monitors', id);
             if (!dataStr) return interaction.reply({ content: 'Monitor não encontrado!', ephemeral: true });
@@ -88,24 +128,57 @@ export async function handleMonitorsUI(interaction: Interaction) {
         return;
     }
 
-    if (interaction.isModalSubmit() && interaction.customId.startsWith('modal_edit_')) {
-        const id = interaction.customId.replace('modal_edit_', '');
-        const newUrl = interaction.fields.getTextInputValue('urlInput');
-        const newSelector = interaction.fields.getTextInputValue('selectorInput');
+    if (interaction.isModalSubmit()) {
+        if (interaction.customId === 'modal_config_webhook') {
+            const newWebhook = interaction.fields.getTextInputValue('webhookInput');
+            await connection.set('hawkeye:config:webhookUrl', newWebhook);
+            await interaction.reply({ content: `✅ **Webhook atualizado com sucesso!**\nTodos os novos alertas serão enviados para este canal local.`, ephemeral: true });
+            return;
+        }
 
-        const oldDataStr = await connection.hget('hawkeye:monitors', id);
-        if (oldDataStr) {
-            const oldData = JSON.parse(oldDataStr);
-            const newData: MonitorJobData = { url: newUrl, selector: newSelector, webhookUrl: oldData.webhookUrl };
-            const newId = crypto.createHash('md5').update(newUrl + newSelector + oldData.webhookUrl).digest('hex');
+        if (interaction.customId.startsWith('modal_interval_')) {
+            const id = interaction.customId.replace('modal_interval_', '');
+            const rawInterval = interaction.fields.getTextInputValue('intervalInput');
+            let parsedInterval = parseInt(rawInterval, 10);
 
-            await connection.hdel('hawkeye:monitors', id); // Remove old
-            await connection.hset('hawkeye:monitors', newId, JSON.stringify(newData)); // Set new
-            await syncRepeatableJobs();
+            if (isNaN(parsedInterval) || parsedInterval < 10) {
+                parsedInterval = 10;
+            }
 
-            await interaction.reply({ content: `✅ Monitor atualizado com sucesso!\n**Nova URL:** ${newUrl}\n**Novo Seletor:** \`${newSelector}\``, ephemeral: true });
-        } else {
-            await interaction.reply({ content: 'O monitor original não foi encontrado para edição.', ephemeral: true });
+            const oldDataStr = await connection.hget('hawkeye:monitors', id);
+            if (oldDataStr) {
+                const oldData = JSON.parse(oldDataStr);
+                const newData: MonitorJobData = { ...oldData, interval: parsedInterval };
+
+                await connection.hset('hawkeye:monitors', id, JSON.stringify(newData));
+                await syncRepeatableJobs();
+
+                await interaction.reply({ content: `⏳ Intervalo atualizado para **${parsedInterval} minutos**!`, ephemeral: true });
+            } else {
+                await interaction.reply({ content: 'Monitor não encontrado!', ephemeral: true });
+            }
+            return;
+        }
+
+        if (interaction.customId.startsWith('modal_edit_')) {
+            const id = interaction.customId.replace('modal_edit_', '');
+            const newUrl = interaction.fields.getTextInputValue('urlInput');
+            const newSelector = interaction.fields.getTextInputValue('selectorInput');
+
+            const oldDataStr = await connection.hget('hawkeye:monitors', id);
+            if (oldDataStr) {
+                const oldData = JSON.parse(oldDataStr);
+                const newData: MonitorJobData = { url: newUrl, selector: newSelector, interval: oldData.interval || 10 };
+                const newId = crypto.createHash('md5').update(newUrl + newSelector).digest('hex');
+
+                await connection.hdel('hawkeye:monitors', id); // Remove old
+                await connection.hset('hawkeye:monitors', newId, JSON.stringify(newData)); // Set new
+                await syncRepeatableJobs();
+
+                await interaction.reply({ content: `✅ Monitor atualizado com sucesso!\n**Nova URL:** ${newUrl}\n**Novo Seletor:** \`${newSelector}\``, ephemeral: true });
+            } else {
+                await interaction.reply({ content: 'O monitor original não foi encontrado para edição.', ephemeral: true });
+            }
         }
         return;
     }

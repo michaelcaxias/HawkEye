@@ -13,19 +13,19 @@ export const data = new SlashCommandBuilder()
     .addStringOption(option =>
         option.setName('selector')
             .setDescription('CSS Selector to hash')
-            .setRequired(true))
-    .addStringOption(option =>
-        option.setName('webhook')
-            .setDescription('Discord Webhook URL for alerts')
             .setRequired(true));
 
 export async function execute(interaction: ChatInputCommandInteraction) {
     const url = interaction.options.getString('url', true);
     const selector = interaction.options.getString('selector', true);
-    const webhookUrl = interaction.options.getString('webhook', true);
 
-    const jobData: MonitorJobData = { url, selector, webhookUrl };
-    const monitorId = crypto.createHash('md5').update(url + selector + webhookUrl).digest('hex');
+    const webhookExists = await connection.get('hawkeye:config:webhookUrl');
+    if (!webhookExists) {
+        return interaction.reply({ content: '⚠️ Nenhum Webhook global configurado! Use `/config` primeiro para definir o canal de alertas.', ephemeral: true });
+    }
+
+    const jobData: MonitorJobData = { url, selector, interval: 10 };
+    const monitorId = crypto.createHash('md5').update(url + selector).digest('hex');
 
     try {
         console.log(`[Bot] Agendando monitoramento para: ${url} (${selector})`);

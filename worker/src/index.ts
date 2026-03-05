@@ -24,7 +24,7 @@ if (!fs.existsSync(tmpDir)) {
 }
 
 const processJob = async (job: Job<MonitorJobData>) => {
-    const { url, selector, webhookUrl } = job.data;
+    const { url, selector } = job.data;
     console.log(`Processing job ${job.id} for ${url}`);
 
     const browser = await puppeteer.launch({
@@ -77,8 +77,18 @@ const processJob = async (job: Job<MonitorJobData>) => {
 
                 // Element screenshot
                 const element = await page.$(selector);
+                let elementPathExists = false;
                 if (element) {
                     await element.screenshot({ path: elementPath });
+                    elementPathExists = true;
+                }
+
+                const globalWebhookUrl = await redis.get('hawkeye:config:webhookUrl');
+                if (!globalWebhookUrl) {
+                    console.log(`[${job.id}] Missing global webhook URL. Skipping Discord notification.`);
+                    fs.unlinkSync(fullPagePath);
+                    if (elementPathExists) fs.unlinkSync(elementPath);
+                    return;
                 }
 
                 // Prepare Discord Webhook payload
@@ -97,18 +107,21 @@ const processJob = async (job: Job<MonitorJobData>) => {
                 }
 
                 // Send to webhook
-                await axios.post(webhookUrl, form, {
-                    headers: form.getHeaders()
-                });
-
-                console.log(`[${job.id}] Webhook sent successfully.`);
+                try {
+                    await axios.post(globalWebhookUrl, form, {
+                        headers: form.getHeaders()
+                    });
+                    console.log(`[${job.id}] Webhook sent successfully.`);
+                } catch (webhookErr: any) {
+                    console.error(`[${job.id}] Error sending webhook: ${webhookErr.message}`);
+                }
 
                 // Update Redis hash
                 await redis.set(redisKey, hash);
 
                 // Cleanup
                 fs.unlinkSync(fullPagePath);
-                if (fs.existsSync(elementPath)) fs.unlinkSync(elementPath);
+                if (elementPathExists) fs.unlinkSync(elementPath);
 
             } else {
                 console.log(`[${job.id}] No changes detected.`);
@@ -120,16 +133,24 @@ const processJob = async (job: Job<MonitorJobData>) => {
             const errorPath = path.join(tmpDir, `error_${job.id}.png`);
             await page.screenshot({ path: errorPath, fullPage: true });
 
-            // Send webhook reporting the missing element/timeout
-            const form = new FormData();
-            form.append('payload_json', JSON.stringify({
-                content: `⚠️ **Erro na Verificação!**\nOcorreu um timeout ao acessar a página ou o seletor não pôde ser encontrado!\n**URL:** ${url}\n**Seletor:** \`${selector}\`\n**Detalhe:** ${err.message}`
-            }));
-            form.append('file1', fs.createReadStream(errorPath), 'error.png');
+            const globalWebhookUrlError = await redis.get('hawkeye:config:webhookUrl');
+            if (globalWebhookUrlError) {
+                const form = new FormData();
+                form.append('payload_json', JSON.stringify({
+                    content: `⚠️ **Erro na Verificação!**\nOcorreu um timeout ao acessar a página ou o seletor não pôde ser encontrado!\n**URL:** ${url}\n**Seletor:** \`${selector}\`\n**Detalhe:** ${err.message}`
+                }));
+                form.append('file1', fs.createReadStream(errorPath), 'error.png');
 
-            await axios.post(webhookUrl, form, {
-                headers: form.getHeaders()
-            });
+                try {
+                    await axios.post(globalWebhookUrlError, form, {
+                        headers: form.getHeaders()
+                    });
+                } catch (webhookErr: any) {
+                    console.error(`[${job.id}] Error sending error webhook: ${webhookErr.message}`);
+                }
+            } else {
+                console.log(`[${job.id}] Missing global webhook URL. Cannot send error notification.`);
+            }
 
             if (fs.existsSync(errorPath)) fs.unlinkSync(errorPath);
         }

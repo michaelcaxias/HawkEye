@@ -1,6 +1,6 @@
 export interface MonitorJobData {
     url: string;
     selector: string;
-    webhookUrl: string;
+    interval?: number;
     force?: boolean;
 }
