@@ -15,6 +15,11 @@ export async function handleMonitorsUI(interaction: Interaction) {
 
         const data = JSON.parse(dataStr);
 
+        const btnForce = new ButtonBuilder()
+            .setCustomId(`force_${monitorId}`)
+            .setLabel('Print Forçado')
+            .setStyle(ButtonStyle.Success);
+
         const btnEditInterval = new ButtonBuilder()
             .setCustomId(`interval_${monitorId}`)
             .setLabel('Alterar Tempo')
@@ -30,7 +35,7 @@ export async function handleMonitorsUI(interaction: Interaction) {
             .setLabel('Deletar Monitor')
             .setStyle(ButtonStyle.Danger);
 
-        const row = new ActionRowBuilder<ButtonBuilder>().addComponents(btnEditInterval, btnEdit, btnDelete);
+        const row = new ActionRowBuilder<ButtonBuilder>().addComponents(btnForce, btnEditInterval, btnEdit, btnDelete);
 
         await interaction.update({
             content: `**Monitor Selecionado:**\n**URL:** ${data.url}\n**Seletor:** \`${data.selector}\`\n**Intervalo:** ${data.interval || 10} min\n\nO que deseja fazer?`,
@@ -77,6 +82,14 @@ export async function handleMonitorsUI(interaction: Interaction) {
             await connection.hdel('hawkeye:monitors', id);
             await syncRepeatableJobs();
             await interaction.reply({ content: '🗑️ Monitor deletado com sucesso!', ephemeral: true });
+        } else if (action === 'force') {
+            const dataStr = await connection.hget('hawkeye:monitors', id);
+            if (!dataStr) return interaction.reply({ content: 'Monitor não encontrado!', ephemeral: true });
+
+            const data = JSON.parse(dataStr);
+            console.log(`[Bot] Forcing check via button: ${data.url}`);
+            await monitorQueue.add('force-check-website', { ...data, force: true });
+            await interaction.reply({ content: '🚀 Verificação forçada encaminhada para a fila!', ephemeral: true });
         } else if (action === 'interval') {
             const dataStr = await connection.hget('hawkeye:monitors', id);
             if (!dataStr) return interaction.reply({ content: 'Monitor não encontrado!', ephemeral: true });
