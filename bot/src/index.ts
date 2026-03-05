@@ -39,7 +39,10 @@ const commands = [
         .addStringOption(option =>
             option.setName('webhook')
                 .setDescription('Discord Webhook URL for alerts')
-                .setRequired(true))
+                .setRequired(true)),
+    new SlashCommandBuilder()
+        .setName('clear-jobs')
+        .setDescription('Limpar todos os agendamentos e filas de monitoramento atuais')
 ].map(command => command.toJSON());
 
 const rest = new REST({ version: '10' }).setToken(DISCORD_TOKEN);
@@ -86,6 +89,22 @@ client.on('interactionCreate', async interaction => {
         } catch (e) {
             console.error(e);
             await interaction.reply({ content: 'Erro ao agendar monitoramento.', ephemeral: true });
+        }
+    }
+
+    if (interaction.commandName === 'clear-jobs') {
+        try {
+            await monitorQueue.pause();
+            await monitorQueue.drain();
+            const repeatableJobs = await monitorQueue.getRepeatableJobs();
+            for (const job of repeatableJobs) {
+                await monitorQueue.removeRepeatableByKey(job.key);
+            }
+            await monitorQueue.resume();
+            await interaction.reply({ content: '🧹 Todas as filas e agendamentos foram limpos.', ephemeral: true });
+        } catch (e) {
+            console.error(e);
+            await interaction.reply({ content: 'Erro ao limpar a fila.', ephemeral: true });
         }
     }
 });
