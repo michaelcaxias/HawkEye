@@ -111,10 +111,10 @@ const processJob = async (job: Job<MonitorJobData>) => {
     }
 };
 
+const workerConfig = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+
 const worker = new Worker('monitorQueue', processJob, {
-    connection: {
-        url: REDIS_URL,
-    },
+    connection: workerConfig,
     concurrency: 2
 });
 

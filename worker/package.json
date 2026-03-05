@@ -2,9 +2,9 @@
     "name": "hawkeye-worker",
     "version": "1.0.0",
     "description": "Worker for HawkEye using Puppeteer",
-    "main": "dist/index.js",
+    "main": "dist/worker/src/index.js",
     "scripts": {
-        "start": "node dist/index.js",
+        "start": "node dist/worker/src/index.js",
         "build": "tsc"
     },
     "dependencies": {

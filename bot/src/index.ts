@@ -1,5 +1,6 @@
 import { Client, GatewayIntentBits, REST, Routes, SlashCommandBuilder } from 'discord.js';
 import { Queue } from 'bullmq';
+import Redis from 'ioredis';
 import * as dotenv from 'dotenv';
 import { MonitorJobData } from '../../shared/types';
 
@@ -14,10 +15,9 @@ if (!DISCORD_TOKEN) {
 }
 
 // Initialize BullMQ Queue
+const connection = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
 const monitorQueue = new Queue('monitorQueue', {
-    connection: {
-        url: REDIS_URL,
-    },
+    connection
 });
 
 // Initialize Discord Client
@@ -70,13 +70,19 @@ client.on('interactionCreate', async interaction => {
         const jobData: MonitorJobData = { url, selector, webhookUrl };
 
         try {
-            await monitorQueue.add('check-website', jobData, {
+            console.log(`[Bot] Agendando monitoramento para: ${url} (${selector})`);
+
+            // Job imediato
+            await monitorQueue.add('check-website-imediato', jobData);
+
+            // Job de repetição
+            await monitorQueue.add('check-website-repeticao', jobData, {
                 repeat: {
                     every: 10 * 60 * 1000 // Every 10 minutes
                 }
             });
 
-            await interaction.reply(`Monitoramento agendado! \nURL: ${url}\nSeletor: ${selector}`);
+            await interaction.reply(`✅ Monitoramento agendado e primeira verificação a caminho!\n**URL:** ${url}\n**Seletor:** \`${selector}\``);
         } catch (e) {
             console.error(e);
             await interaction.reply({ content: 'Erro ao agendar monitoramento.', ephemeral: true });

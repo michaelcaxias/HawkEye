@@ -2,15 +2,16 @@
   "name": "hawkeye-bot",
   "version": "1.0.0",
   "description": "Discord Bot for HawkEye",
-  "main": "dist/index.js",
+  "main": "dist/bot/src/index.js",
   "scripts": {
-    "start": "node dist/index.js",
+    "start": "node dist/bot/src/index.js",
     "build": "tsc"
   },
   "dependencies": {
     "bullmq": "^4.14.3",
     "discord.js": "^14.14.1",
-    "dotenv": "^16.4.5"
+    "dotenv": "^16.4.5",
+    "ioredis": "^5.3.2"
   },
   "devDependencies": {
     "@types/node": "^20.11.24",

@@ -3,7 +3,7 @@ FROM node:20-alpine
 WORKDIR /app
 
 # Copy shared types
-COPY shared /shared
+COPY shared shared
 
 # Setup bot
 WORKDIR /app/bot
