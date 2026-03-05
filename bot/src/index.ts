@@ -41,8 +41,23 @@ const commands = [
                 .setDescription('Discord Webhook URL for alerts')
                 .setRequired(true)),
     new SlashCommandBuilder()
+        .setName('force-check')
+        .setDescription('Force an immediate check regardless of changes')
+        .addStringOption(option =>
+            option.setName('url')
+                .setDescription('URL to monitor')
+                .setRequired(true))
+        .addStringOption(option =>
+            option.setName('selector')
+                .setDescription('CSS Selector to hash')
+                .setRequired(true))
+        .addStringOption(option =>
+            option.setName('webhook')
+                .setDescription('Discord Webhook URL for alerts')
+                .setRequired(true)),
+    new SlashCommandBuilder()
         .setName('clear-jobs')
-        .setDescription('Limpar todos os agendamentos e filas de monitoramento atuais')
+        .setDescription('Clear all current monitoring schedules and queues')
 ].map(command => command.toJSON());
 
 const rest = new REST({ version: '10' }).setToken(DISCORD_TOKEN);
@@ -89,6 +104,23 @@ client.on('interactionCreate', async interaction => {
         } catch (e) {
             console.error(e);
             await interaction.reply({ content: 'Erro ao agendar monitoramento.', ephemeral: true });
+        }
+    }
+
+    if (interaction.commandName === 'force-check') {
+        const url = interaction.options.getString('url', true);
+        const selector = interaction.options.getString('selector', true);
+        const webhookUrl = interaction.options.getString('webhook', true);
+
+        const jobData: MonitorJobData = { url, selector, webhookUrl, force: true };
+
+        try {
+            console.log(`[Bot] Forcing check for: ${url} (${selector})`);
+            await monitorQueue.add('force-check-website', jobData);
+            await interaction.reply(`🚀 Forced check initiated!\n**URL:** ${url}\n**Selector:** \`${selector}\``);
+        } catch (e) {
+            console.error(e);
+            await interaction.reply({ content: 'Failed to schedule forced check.', ephemeral: true });
         }
     }
 
