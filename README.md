@@ -11,7 +11,19 @@ Consiste em dois serviços principais e um servidor Redis:
 ## Requisitos
 - Docker & Docker Compose
 - Node.js (se for rodar localmente sem Docker)
-- Token de Bot do Discord (com permissões para comandos Slash)
+- Token de Bot do Discord
+
+### Criando o Bot no Discord e Permissões Necessárias
+1. Acesse o [Discord Developer Portal](https://discord.com/developers/applications) e crie uma nova aplicação.
+2. Vá na aba **Bot** e adicione um bot. Copie o `Token` gerado.
+3. Vá na aba **OAuth2 > URL Generator**.
+4. Em **Scopes**, selecione:
+   - `bot`
+   - `applications.commands` (Essencial para criar os Slash Commands, como o `/monitor`).
+5. Em **Bot Permissions**, selecione (opcional, o reply de slash command costuma funcionar sem permissões extras, mas é viável ter):
+   - `Send Messages`
+   - `View Channels`
+6. Copie a URL gerada no final da página, cole no navegador e adicione o bot ao seu servidor.
 
 ## Variáveis de Ambiente (.env)
 Crie um arquivo `.env` na raiz do projeto contendo as seguintes variáveis:
